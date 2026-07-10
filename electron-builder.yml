@@ -1,0 +1,24 @@
+appId: com.dstalk.app
+productName: Dstalk
+directories:
+  output: dist
+  buildResources: build
+files:
+  - out/**/*
+  - package.json
+# sql.js 的 wasm 需脱离 asar 落盘，确保运行时可读
+asarUnpack:
+  - node_modules/sql.js/dist/**
+win:
+  target:
+    - nsis
+    - zip
+  artifactName: ${productName}-${version}-${os}-${arch}.${ext}
+  # 不做代码签名 / asar 完整性嵌入：避免 winCodeSign 解压 macOS 软链所需的特权（需开发者模式/管理员）。
+  # 代价：失去 asar 防篡改校验。如需启用，请在 Windows 开启"开发者模式"后移除此项。
+  signAndEditExecutable: false
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  perMachine: false
+  artifactName: ${productName}-${version}-setup.${ext}

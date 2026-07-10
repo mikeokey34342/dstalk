@@ -1,0 +1,13 @@
+node_modules
+out
+dist
+.npm-cache
+*.log
+.DS_Store
+.vscode
+*.local
+
+# 已安装的应用副本（构建产物，不入库）
+/Dstalk/
+# 工具元数据
+.zcode/
