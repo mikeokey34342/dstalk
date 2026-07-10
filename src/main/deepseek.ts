@@ -1,11 +1,27 @@
 import { getApiKey, loadConfig } from './store'
-import type { ChatRequest, ReasoningEffort, StreamEvent } from '../shared/types'
+import type { ChatMessage, ChatRequest, ReasoningEffort, StreamEvent } from '../shared/types'
 
 // DeepSeek v4 流式聊天客户端。OpenAI 兼容接口，thinking/reasoning_effort 为顶层字段。
 // 文档确认：thinking={type:"enabled"|"disabled"}（默认 enabled）；reasoning_effort: high|max。
 // 流式增量：choices[].delta.reasoning_content（思考链）与 choices[].delta.content（回答）。
 
 const BASE_URL = 'https://api.deepseek.com'
+
+// 模型上下文 1M、单次最大输出 384K。max_tokens 自适应：
+// 小输入时直接用满 384K 上限（长文不被默认 ~4K 截断）；大输入时缩小，保证 输入+输出 ≤ 1M 不报错。
+const CONTEXT_LIMIT = 1_000_000
+const MAX_OUTPUT = 384_000
+
+function estimateTokens(messages: ChatMessage[]): number {
+  let chars = 0
+  for (const m of messages) chars += (m.content?.length ?? 0) + 8
+  return Math.ceil(chars * 1.5) // 中英混合粗估
+}
+
+function computeMaxTokens(messages: ChatMessage[]): number {
+  const available = CONTEXT_LIMIT - estimateTokens(messages) - 2000 // 留 2K 安全余量
+  return Math.max(2048, Math.min(MAX_OUTPUT, available))
+}
 
 export async function streamChat(
   req: ChatRequest,
@@ -25,7 +41,8 @@ export async function streamChat(
   const body: Record<string, unknown> = {
     model,
     messages: req.messages,
-    stream: true
+    stream: true,
+    max_tokens: computeMaxTokens(req.messages)
   }
   if (thinking) {
     body.thinking = { type: 'enabled' }
@@ -118,7 +135,8 @@ export async function complete(
   const body: Record<string, unknown> = {
     model,
     messages: req.messages,
-    stream: false
+    stream: false,
+    max_tokens: computeMaxTokens(req.messages)
   }
   if (thinking) {
     body.thinking = { type: 'enabled' }
