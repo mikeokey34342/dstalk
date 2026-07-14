@@ -6,8 +6,11 @@ dist
 .DS_Store
 .vscode
 *.local
+test-results
+playwright-report
 
 # 已安装的应用副本（构建产物，不入库）
 /Dstalk/
+/Dstalk-*-setup.exe
 # 工具元数据
 .zcode/

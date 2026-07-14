@@ -3,10 +3,10 @@ import { tmpdir } from 'os'
 import { join } from 'path'
 
 // 测试用 electron 桩：app.getPath 指向临时目录；safeStorage 用简单可逆变换代替加密。
-const userData = mkdtempSync(join(tmpdir(), 'dstalk-test-'))
+export const testUserData = mkdtempSync(join(tmpdir(), 'dstalk-test-'))
 
 export const app = {
-  getPath: (_name?: string): string => userData,
+  getPath: (_name?: string): string => testUserData,
   whenReady: (): Promise<void> => Promise.resolve(),
   on: (): void => {},
   quit: (): void => {}

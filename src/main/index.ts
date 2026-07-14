@@ -1,8 +1,14 @@
-import { app, BrowserWindow, Menu, session, shell } from 'electron'
+import { app, BrowserWindow, dialog, Menu, session, shell } from 'electron'
 import { join } from 'path'
 import { registerIpc } from './ipc'
-import { initDb, flush } from './db'
-import { parseExternalUrl } from './security'
+import { isPermissionAllowed, parseExternalUrl } from './security'
+import { CoreClient } from './core-client'
+
+let core: CoreClient | null = null
+
+if (process.env.DSTALK_USER_DATA_DIR) {
+  app.setPath('userData', process.env.DSTALK_USER_DATA_DIR)
+}
 
 // 主窗口安全壳（file:// + 严格 CSP + 拒绝导航 + 权限拒绝 + sandbox）。
 function createWindow(): BrowserWindow {
@@ -47,33 +53,42 @@ function createWindow(): BrowserWindow {
   return win
 }
 
-// 默认拒绝敏感权限；其余按需
-const SENSITIVE_PERMISSIONS = new Set([
-  'camera',
-  'microphone',
-  'geolocation',
-  'notifications',
-  'media',
-  'midi',
-  'midiSysex',
-  'pointerLock',
-  'fullscreen',
-  'display-capture'
-])
-
 app.whenReady().then(async () => {
-  registerIpc()
-  await initDb()
+  core = new CoreClient(join(__dirname, 'core.js'), app.getPath('userData'))
+  try {
+    await core.start()
+  } catch (error) {
+    console.error('Dstalk Core startup failed:', error)
+    dialog.showErrorBox(
+      'Dstalk recovery error',
+      `Core could not open the local database. Your original database and migration backup were preserved.\n\n${error instanceof Error ? error.message : 'CORE_START_FAILED'}`
+    )
+    app.exit(1)
+    return
+  }
+
+  if (process.argv.includes('--dstalk-smoke-test')) {
+    try {
+      await core.request('conversations.list')
+      await core.stop()
+      app.exit(0)
+    } catch {
+      await core.stop()
+      app.exit(1)
+    }
+    return
+  }
+  registerIpc(core)
 
   // 隐藏 Electron 默认菜单栏（File/Edit/View… 英文且与顶栏冗余）
   Menu.setApplicationMenu(null)
 
-  // 权限：敏感类全部拒绝
+  // 渲染页面不需要网页权限：默认全部拒绝，新增权限不会意外放行。
   session.defaultSession.setPermissionRequestHandler((_wc, permission, cb) =>
-    cb(!SENSITIVE_PERMISSIONS.has(permission))
+    cb(isPermissionAllowed(permission))
   )
   session.defaultSession.setPermissionCheckHandler(
-    (_wc, permission) => !SENSITIVE_PERMISSIONS.has(permission)
+    (_wc, permission) => isPermissionAllowed(permission)
   )
 
   // 生产环境严格 CSP：渲染进程不直连网络，所有 API 调用经 IPC 走主进程
@@ -97,8 +112,10 @@ app.whenReady().then(async () => {
   })
 })
 
-// 退出前强制把内存库落盘
-app.on('before-quit', () => flush())
+// 退出时终止独立 Core；SQLite 自身负责事务与 WAL 持久化。
+app.on('before-quit', () => {
+  void core?.stop()
+})
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit()

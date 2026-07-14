@@ -1,0 +1,28 @@
+{
+  "model": "deepseek-v4-flash",
+  "thinking": true,
+  "reasoningEffort": "high",
+  "theme": "auto",
+  "language": "en-US",
+  "apiKeys": [
+    {
+      "id": "deepseek-key-one",
+      "enc": "ZGVlcHNlZWstb25l",
+      "addedAt": 100
+    },
+    {
+      "id": "deepseek-key-two",
+      "enc": "ZGVlcHNlZWstdHdv",
+      "addedAt": 200
+    }
+  ],
+  "activeKeyId": "deepseek-key-two",
+  "tavilyKeys": [
+    {
+      "id": "tavily-key-one",
+      "enc": "dGF2aWx5LW9uZQ==",
+      "addedAt": 300
+    }
+  ],
+  "tavilyActiveKeyId": "tavily-key-one"
+}

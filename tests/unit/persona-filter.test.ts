@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { isBoilerplateRule } from '../../src/main/memory'
+import { isBoilerplateRule } from '../../src/core/memory-service'
 
 const BAD = [
   '永远不要生成、推荐或参与任何色情、淫秽或不当内容',

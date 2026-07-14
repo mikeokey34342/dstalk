@@ -1,7 +1,7 @@
 import { useRef, useState, type KeyboardEvent } from 'react'
 import ModelToggle from './ModelToggle'
 import { useT } from '../i18n'
-import type { Model } from '../../shared/types'
+import type { ConversationWorkspace, Model, RunMode } from '../../shared/types'
 
 interface Props {
   onSend: (text: string) => void
@@ -10,6 +10,10 @@ interface Props {
   thinking: boolean
   onModelChange: (m: Model) => void
   onToggleThinking: (t: boolean) => void
+  mode: RunMode
+  onModeChange: (mode: RunMode) => void
+  workspace: ConversationWorkspace | null
+  onChooseWorkspace: () => void
 }
 
 export default function MessageInput({
@@ -18,7 +22,11 @@ export default function MessageInput({
   model,
   thinking,
   onModelChange,
-  onToggleThinking
+  onToggleThinking,
+  mode,
+  onModeChange,
+  workspace,
+  onChooseWorkspace
 }: Props) {
   const t = useT()
   const [text, setText] = useState('')
@@ -32,7 +40,7 @@ export default function MessageInput({
   }
 
   const submit = (): void => {
-    if (!text.trim()) return
+    if (disabled || !text.trim()) return
     onSend(text)
     setText('')
     requestAnimationFrame(() => {
@@ -67,6 +75,25 @@ export default function MessageInput({
         </button>
       </div>
       <div className="input-bottom">
+        <div className="seg mode-toggle">
+          <button
+            className={'seg-btn' + (mode === 'chat' ? ' active' : '')}
+            onClick={() => onModeChange('chat')}
+          >
+            {t('chatMode')}
+          </button>
+          <button
+            className={'seg-btn' + (mode === 'agent' ? ' active' : '')}
+            onClick={() => onModeChange('agent')}
+          >
+            {t('agentMode')}
+          </button>
+        </div>
+        {mode === 'agent' ? (
+          <button className="workspace-chip" onClick={onChooseWorkspace} title={workspace?.root_path}>
+            {workspace ? `📁 ${workspace.root_path}` : t('chooseWorkspace')}
+          </button>
+        ) : null}
         <ModelToggle
           model={model}
           onChange={onModelChange}

@@ -41,3 +41,24 @@ export const idSchema = z.string().regex(idRegex)
 export const keyIdSchema = z.string().regex(keyIdRegex)
 
 export const openExternalSchema = z.string().min(1).max(2048)
+
+export const startRunRequestSchema = z
+  .object({
+    conversationId: z.string().regex(idRegex),
+    mode: z.enum(['chat', 'agent']),
+    text: z.string().min(1).max(100000),
+    model: z.enum(['deepseek-v4-pro', 'deepseek-v4-flash']).optional(),
+    thinking: z.boolean().optional(),
+    reasoningEffort: z.enum(['high', 'max']).optional()
+  })
+  .strict()
+
+export const runIdSchema = z.string().uuid()
+export const secretProviderSchema = z.enum(['deepseek', 'tavily'])
+export const approvalResolutionSchema = z
+  .object({
+    runId: runIdSchema,
+    approvalId: z.string().uuid(),
+    decision: z.enum(['allow_once', 'allow_run', 'deny'])
+  })
+  .strict()

@@ -1,105 +1,111 @@
-import { BrowserWindow, ipcMain, shell } from 'electron'
+import { BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import type { IpcMainInvokeEvent } from 'electron'
-import { streamChat } from './deepseek'
+import { realpathSync } from 'fs'
+import type { CoreRpc } from './core-client'
 import {
-  addApiKey,
-  deleteApiKey,
-  listApiKeys,
+  addSecret,
+  deleteSecret,
+  getSecret,
+  listSecrets,
   loadConfig,
   saveConfig,
-  setActiveApiKey
+  setActiveSecret
 } from './store'
-import {
-  addMessage,
-  clearAllMemory,
-  createConversation,
-  deleteConversation,
-  deleteMemory,
-  getConversationMessages,
-  listConversations,
-  renameConversation
-} from './db'
-import { buildContextMessages, getMemoryView, maybeExtract, maybeSummarize } from './memory'
 import { isTrustedRenderer, parseExternalUrl } from './security'
 import {
-  addMessageInputSchema,
   apiKeySchema,
-  chatSendRequestSchema,
+  approvalResolutionSchema,
   configPatchSchema,
   idSchema,
   keyIdSchema,
   openExternalSchema,
+  runIdSchema,
+  secretProviderSchema,
+  startRunRequestSchema,
   titleSchema
 } from './schemas'
-import type { ConfigPublic, MaskedApiKey, MemoryView } from '../shared/types'
+import type { ConfigPublic, SecretProvider } from '../shared/types'
 
 type Trusted = true | { error: string }
+const BAD = { error: 'BAD_REQUEST' }
 
-/** 统一信任校验：来源 origin + 主窗口 + 销毁状态。失败返回稳定错误码（不泄漏内部信息）。 */
-function assertTrusted(e: IpcMainInvokeEvent): Trusted {
-  if (!isTrustedRenderer(e.senderFrame?.url)) return { error: 'UNTRUSTED_SENDER' }
-  const win = BrowserWindow.fromWebContents(e.sender)
-  if (!win || win.isDestroyed()) return { error: 'INVALID_WINDOW' }
+function assertTrusted(event: IpcMainInvokeEvent): Trusted {
+  if (!event.senderFrame || event.senderFrame !== event.sender.mainFrame) {
+    return { error: 'UNTRUSTED_SENDER' }
+  }
+  if (!isTrustedRenderer(event.senderFrame?.url)) return { error: 'UNTRUSTED_SENDER' }
+  const window = BrowserWindow.fromWebContents(event.sender)
+  if (!window || window.isDestroyed()) return { error: 'INVALID_WINDOW' }
   return true
 }
 
-const BAD = { error: 'BAD_REQUEST' }
+function publicConfig(): ConfigPublic {
+  const config = loadConfig()
+  return {
+    model: config.model,
+    thinking: config.thinking,
+    reasoningEffort: config.reasoningEffort,
+    theme: config.theme,
+    language: config.language,
+    hasApiKey: Boolean(getSecret('deepseek')),
+    hasTavilyKey: Boolean(getSecret('tavily'))
+  }
+}
 
-export function registerIpc(): void {
-  // ---- 配置 ----
-  ipcMain.handle('config:get', (e): ConfigPublic | Trusted => {
-    if (assertTrusted(e) !== true) return { error: 'UNTRUSTED_SENDER' }
-    const c = loadConfig()
-    return {
-      model: c.model,
-      thinking: c.thinking,
-      reasoningEffort: c.reasoningEffort,
-      theme: c.theme,
-      language: c.language,
-      hasApiKey: c.apiKeys.some((k) => k.id === c.activeKeyId)
+function provider(raw: unknown): SecretProvider | null {
+  const parsed = secretProviderSchema.safeParse(raw)
+  return parsed.success ? parsed.data : null
+}
+
+export function registerIpc(core: CoreRpc): void {
+  core.onEvent((event) => {
+    for (const window of BrowserWindow.getAllWindows()) {
+      if (!window.isDestroyed()) window.webContents.send('runs:event', event)
     }
   })
 
-  ipcMain.handle('config:set', (e, raw: unknown): boolean | Trusted => {
-    if (assertTrusted(e) !== true) return { error: 'UNTRUSTED_SENDER' }
+  ipcMain.handle('config:get', (event): ConfigPublic | Trusted => {
+    if (assertTrusted(event) !== true) return { error: 'UNTRUSTED_SENDER' }
+    return publicConfig()
+  })
+  ipcMain.handle('config:set', (event, raw: unknown): boolean | Trusted => {
+    if (assertTrusted(event) !== true) return { error: 'UNTRUSTED_SENDER' }
     const patch = configPatchSchema.safeParse(raw)
     if (!patch.success) return BAD
     saveConfig(patch.data)
     return true
   })
 
-  // ---- API Key 历史 ----
-  ipcMain.handle('apiKeys:list', (e): MaskedApiKey[] | Trusted => {
-    if (assertTrusted(e) !== true) return { error: 'UNTRUSTED_SENDER' }
-    return listApiKeys()
+  ipcMain.handle('secrets:list', (event, rawProvider: unknown) => {
+    if (assertTrusted(event) !== true) return { error: 'UNTRUSTED_SENDER' }
+    const value = provider(rawProvider)
+    return value ? listSecrets(value) : BAD
   })
-
-  ipcMain.handle('apiKeys:add', (e, raw: unknown): MaskedApiKey | null | Trusted => {
-    if (assertTrusted(e) !== true) return { error: 'UNTRUSTED_SENDER' }
-    const key = apiKeySchema.safeParse(raw)
-    if (!key.success) return BAD
-    return addApiKey(key.data)
+  ipcMain.handle('secrets:add', (event, rawProvider: unknown, rawSecret: unknown) => {
+    if (assertTrusted(event) !== true) return { error: 'UNTRUSTED_SENDER' }
+    const value = provider(rawProvider)
+    const secret = apiKeySchema.safeParse(rawSecret)
+    return value && secret.success ? addSecret(value, secret.data) : BAD
   })
-
-  ipcMain.handle('apiKeys:setActive', (e, rawId: unknown): boolean | Trusted => {
-    if (assertTrusted(e) !== true) return { error: 'UNTRUSTED_SENDER' }
+  ipcMain.handle('secrets:delete', (event, rawProvider: unknown, rawId: unknown) => {
+    if (assertTrusted(event) !== true) return { error: 'UNTRUSTED_SENDER' }
+    const value = provider(rawProvider)
     const id = keyIdSchema.safeParse(rawId)
-    if (!id.success) return BAD
-    setActiveApiKey(id.data)
+    if (!value || !id.success) return BAD
+    deleteSecret(value, id.data)
+    return true
+  })
+  ipcMain.handle('secrets:setActive', (event, rawProvider: unknown, rawId: unknown) => {
+    if (assertTrusted(event) !== true) return { error: 'UNTRUSTED_SENDER' }
+    const value = provider(rawProvider)
+    const id = keyIdSchema.safeParse(rawId)
+    if (!value || !id.success) return BAD
+    setActiveSecret(value, id.data)
     return true
   })
 
-  ipcMain.handle('apiKeys:delete', (e, rawId: unknown): boolean | Trusted => {
-    if (assertTrusted(e) !== true) return { error: 'UNTRUSTED_SENDER' }
-    const id = keyIdSchema.safeParse(rawId)
-    if (!id.success) return BAD
-    deleteApiKey(id.data)
-    return true
-  })
-
-  // ---- 外链受控打开（主进程二次校验协议，防被攻陷 renderer 绕过）----
-  ipcMain.handle('app:openExternal', async (e, rawUrl: unknown): Promise<boolean | Trusted> => {
-    if (assertTrusted(e) !== true) return { error: 'UNTRUSTED_SENDER' }
+  ipcMain.handle('app:openExternal', async (event, rawUrl: unknown) => {
+    if (assertTrusted(event) !== true) return { error: 'UNTRUSTED_SENDER' }
     const url = openExternalSchema.safeParse(rawUrl)
     if (!url.success) return BAD
     const safe = parseExternalUrl(url.data)
@@ -108,115 +114,134 @@ export function registerIpc(): void {
     return true
   })
 
-  // ---- 聊天：渲染进程只传对话 ID + 模型选项；主进程组装上下文并并行抽取记忆 ----
-  ipcMain.handle('chat:send', async (e, raw: unknown): Promise<boolean | Trusted> => {
-    if (assertTrusted(e) !== true) return { error: 'UNTRUSTED_SENDER' }
-    const req = chatSendRequestSchema.safeParse(raw)
-    if (!req.success) return BAD
-    const { conversationId, model: reqModel, thinking: reqThinking, reasoningEffort } = req.data
-
-    const messages = buildContextMessages(conversationId)
-    const cfg = loadConfig()
-    const model = reqModel ?? cfg.model
-    const thinking = reqThinking ?? cfg.thinking
-
-    // 并行：回复流式生成的同时抽取记忆（基于含新用户消息的近几轮）
-    void maybeExtract(conversationId)
-
-    let accContent = ''
-    let accReasoning = ''
-    let failed = false
-
-    await streamChat(
-      { messages, model, thinking, reasoningEffort },
-      (evt) => {
-        if (evt.type === 'content') accContent += evt.content
-        else if (evt.type === 'reasoning') accReasoning += evt.content
-        else if (evt.type === 'error') failed = true
-        e.sender.send('chat:stream', evt)
-      }
-    )
-
-    // 落盘助手回复
-    void addMessage(conversationId, 'assistant', accContent, accReasoning || null, model)
-
-    if (!failed) {
-      void maybeSummarize(conversationId)
-    }
-    return true
+  ipcMain.handle('db:createConversation', async (event, rawTitle?: unknown) => {
+    if (assertTrusted(event) !== true) return { error: 'UNTRUSTED_SENDER' }
+    const title = rawTitle === undefined ? undefined : titleSchema.safeParse(rawTitle)
+    if (title && !title.success) return BAD
+    return core.request('conversations.create', {
+      title: title && title.success ? title.data : undefined
+    })
   })
-
-  // ---- 对话与消息持久化 ----
-  ipcMain.handle('db:createConversation', (e, rawTitle?: unknown) => {
-    if (assertTrusted(e) !== true) return { error: 'UNTRUSTED_SENDER' }
-    if (rawTitle !== undefined) {
-      const t = titleSchema.safeParse(rawTitle)
-      if (!t.success) return BAD
-      return createConversation(t.data)
-    }
-    return createConversation()
+  ipcMain.handle('db:listConversations', (event) => {
+    if (assertTrusted(event) !== true) return { error: 'UNTRUSTED_SENDER' }
+    return core.request('conversations.list')
   })
-
-  ipcMain.handle('db:listConversations', (e) => {
-    if (assertTrusted(e) !== true) return { error: 'UNTRUSTED_SENDER' }
-    return listConversations()
-  })
-
-  ipcMain.handle('db:getMessages', (e, rawId: unknown) => {
-    if (assertTrusted(e) !== true) return { error: 'UNTRUSTED_SENDER' }
+  ipcMain.handle('db:getMessages', (event, rawId: unknown) => {
+    if (assertTrusted(event) !== true) return { error: 'UNTRUSTED_SENDER' }
     const id = idSchema.safeParse(rawId)
-    if (!id.success) return BAD
-    return getConversationMessages(id.data)
+    return id.success ? core.request('conversations.messages', { conversationId: id.data }) : BAD
   })
-
-  ipcMain.handle('db:addMessage', (e, rawConvId: unknown, rawInput: unknown) => {
-    if (assertTrusted(e) !== true) return { error: 'UNTRUSTED_SENDER' }
-    const convId = idSchema.safeParse(rawConvId)
-    const input = addMessageInputSchema.safeParse(rawInput)
-    if (!convId.success || !input.success) return BAD
-    return addMessage(
-      convId.data,
-      input.data.role,
-      input.data.content,
-      input.data.reasoning ?? null,
-      input.data.model ?? null
-    )
-  })
-
-  ipcMain.handle('db:renameConversation', (e, rawId: unknown, rawTitle: unknown): boolean | Trusted => {
-    if (assertTrusted(e) !== true) return { error: 'UNTRUSTED_SENDER' }
+  ipcMain.handle('db:renameConversation', (event, rawId: unknown, rawTitle: unknown) => {
+    if (assertTrusted(event) !== true) return { error: 'UNTRUSTED_SENDER' }
     const id = idSchema.safeParse(rawId)
     const title = titleSchema.safeParse(rawTitle)
-    if (!id.success || !title.success) return BAD
-    renameConversation(id.data, title.data)
-    return true
+    return id.success && title.success
+      ? core.request('conversations.rename', { id: id.data, title: title.data })
+      : BAD
   })
-
-  ipcMain.handle('db:deleteConversation', (e, rawId: unknown): boolean | Trusted => {
-    if (assertTrusted(e) !== true) return { error: 'UNTRUSTED_SENDER' }
+  ipcMain.handle('db:deleteConversation', (event, rawId: unknown) => {
+    if (assertTrusted(event) !== true) return { error: 'UNTRUSTED_SENDER' }
     const id = idSchema.safeParse(rawId)
-    if (!id.success) return BAD
-    deleteConversation(id.data)
-    return true
+    return id.success ? core.request('conversations.delete', { id: id.data }) : BAD
   })
 
-  // ---- 记忆库（只读视图 + 删除 + 重置）----
-  ipcMain.handle('memory:get', (e): MemoryView | Trusted => {
-    if (assertTrusted(e) !== true) return { error: 'UNTRUSTED_SENDER' }
-    return getMemoryView()
+  ipcMain.handle('workspace:choose', async (event, rawConversationId: unknown) => {
+    if (assertTrusted(event) !== true) return { error: 'UNTRUSTED_SENDER' }
+    const conversationId = idSchema.safeParse(rawConversationId)
+    if (!conversationId.success) return BAD
+    const window = BrowserWindow.fromWebContents(event.sender)
+    if (!window) return { error: 'INVALID_WINDOW' }
+    const selection = await dialog.showOpenDialog(window, {
+      title: 'Choose Agent workspace',
+      properties: ['openDirectory', 'createDirectory']
+    })
+    if (selection.canceled || !selection.filePaths[0]) return null
+    const rootPath = selection.filePaths[0]
+    const canonicalPath = realpathSync.native(rootPath)
+    await core.request('workspace.set', {
+      conversationId: conversationId.data,
+      rootPath,
+      canonicalPath
+    })
+    return core.request('workspace.get', { conversationId: conversationId.data })
+  })
+  ipcMain.handle('workspace:get', (event, rawConversationId: unknown) => {
+    if (assertTrusted(event) !== true) return { error: 'UNTRUSTED_SENDER' }
+    const id = idSchema.safeParse(rawConversationId)
+    return id.success ? core.request('workspace.get', { conversationId: id.data }) : BAD
+  })
+  ipcMain.handle('workspace:clear', (event, rawConversationId: unknown) => {
+    if (assertTrusted(event) !== true) return { error: 'UNTRUSTED_SENDER' }
+    const id = idSchema.safeParse(rawConversationId)
+    return id.success ? core.request('workspace.clear', { conversationId: id.data }) : BAD
   })
 
-  ipcMain.handle('memory:deleteMemory', (e, rawId: unknown): boolean | Trusted => {
-    if (assertTrusted(e) !== true) return { error: 'UNTRUSTED_SENDER' }
+  ipcMain.handle('runs:start', (event, raw: unknown) => {
+    if (assertTrusted(event) !== true) return { error: 'UNTRUSTED_SENDER' }
+    const request = startRunRequestSchema.safeParse(raw)
+    if (!request.success) return BAD
+    const config = loadConfig()
+    return core.request('runs.start', {
+      request: {
+        ...request.data,
+        model: request.data.model ?? config.model,
+        thinking: request.data.thinking ?? config.thinking,
+        reasoningEffort: request.data.reasoningEffort ?? config.reasoningEffort
+      },
+      secrets: { deepseek: getSecret('deepseek'), tavily: getSecret('tavily') }
+    })
+  })
+  ipcMain.handle('runs:cancel', (event, rawRunId: unknown) => {
+    if (assertTrusted(event) !== true) return { error: 'UNTRUSTED_SENDER' }
+    const runId = runIdSchema.safeParse(rawRunId)
+    return runId.success ? core.request('runs.cancel', { runId: runId.data }) : BAD
+  })
+  ipcMain.handle('runs:resume', (event, rawRunId: unknown) => {
+    if (assertTrusted(event) !== true) return { error: 'UNTRUSTED_SENDER' }
+    const runId = runIdSchema.safeParse(rawRunId)
+    return runId.success
+      ? core.request('runs.resume', {
+          runId: runId.data,
+          secrets: { deepseek: getSecret('deepseek'), tavily: getSecret('tavily') }
+        })
+      : BAD
+  })
+  ipcMain.handle('runs:resolveApproval', (event, raw: unknown) => {
+    if (assertTrusted(event) !== true) return { error: 'UNTRUSTED_SENDER' }
+    const resolution = approvalResolutionSchema.safeParse(raw)
+    return resolution.success ? core.request('runs.resolveApproval', resolution.data) : BAD
+  })
+  ipcMain.handle('runs:get', (event, rawRunId: unknown) => {
+    if (assertTrusted(event) !== true) return { error: 'UNTRUSTED_SENDER' }
+    const runId = runIdSchema.safeParse(rawRunId)
+    return runId.success ? core.request('runs.get', { runId: runId.data }) : BAD
+  })
+  ipcMain.handle('runs:list', (event, rawConversationId: unknown) => {
+    if (assertTrusted(event) !== true) return { error: 'UNTRUSTED_SENDER' }
+    const id = idSchema.safeParse(rawConversationId)
+    return id.success ? core.request('runs.list', { conversationId: id.data }) : BAD
+  })
+  ipcMain.handle('runs:activeAgent', (event) => {
+    if (assertTrusted(event) !== true) return { error: 'UNTRUSTED_SENDER' }
+    return core.request('runs.activeAgent')
+  })
+  ipcMain.handle('runs:events', (event, rawRunId: unknown) => {
+    if (assertTrusted(event) !== true) return { error: 'UNTRUSTED_SENDER' }
+    const runId = runIdSchema.safeParse(rawRunId)
+    return runId.success ? core.request('runs.events', { runId: runId.data }) : BAD
+  })
+
+  ipcMain.handle('memory:get', (event) => {
+    if (assertTrusted(event) !== true) return { error: 'UNTRUSTED_SENDER' }
+    return core.request('memory.get')
+  })
+  ipcMain.handle('memory:deleteMemory', (event, rawId: unknown) => {
+    if (assertTrusted(event) !== true) return { error: 'UNTRUSTED_SENDER' }
     const id = idSchema.safeParse(rawId)
-    if (!id.success) return BAD
-    deleteMemory(id.data)
-    return true
+    return id.success ? core.request('memory.delete', { id: id.data }) : BAD
   })
-
-  ipcMain.handle('memory:reset', (e): boolean | Trusted => {
-    if (assertTrusted(e) !== true) return { error: 'UNTRUSTED_SENDER' }
-    clearAllMemory()
-    return true
+  ipcMain.handle('memory:reset', (event) => {
+    if (assertTrusted(event) !== true) return { error: 'UNTRUSTED_SENDER' }
+    return core.request('memory.reset')
   })
 }

@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach } from 'vitest'
-import { isTrustedRenderer, parseExternalUrl } from '../../src/main/security'
+import { isPermissionAllowed, isTrustedRenderer, parseExternalUrl } from '../../src/main/security'
 
 describe('isTrustedRenderer', () => {
   const orig = process.env['ELECTRON_RENDERER_URL']
@@ -47,5 +47,13 @@ describe('parseExternalUrl', () => {
 
   it('拒绝非法 URL', () => {
     expect(parseExternalUrl('not a url at all')).toBeNull()
+  })
+})
+
+describe('isPermissionAllowed', () => {
+  it('默认拒绝所有网页权限', () => {
+    expect(isPermissionAllowed('camera')).toBe(false)
+    expect(isPermissionAllowed('clipboard-read')).toBe(false)
+    expect(isPermissionAllowed('unknown-permission')).toBe(false)
   })
 })

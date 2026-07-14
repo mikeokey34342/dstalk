@@ -1,8 +1,10 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type {
-  AddMessageInput,
-  ChatSendRequest,
+  AgentEventRecord,
+  AgentRunRow,
+  ApprovalDecision,
   ConfigPublic,
+  ConversationWorkspace,
   ConvRow,
   Language,
   MaskedApiKey,
@@ -10,13 +12,14 @@ import type {
   Model,
   MsgRow,
   ReasoningEffort,
-  StreamEvent,
+  RunEventEnvelope,
+  SecretProvider,
+  StartRunRequest,
   Theme
 } from '../shared/types'
 
-// 通过 contextBridge 向渲染进程暴露受控 API（contextIsolation 下唯一桥梁）。
 const api = {
-  ping: () => 'pong',
+  ping: (): string => 'pong',
   app: {
     openExternal: (url: string): Promise<boolean> => ipcRenderer.invoke('app:openExternal', url)
   },
@@ -31,31 +34,64 @@ const api = {
     }): Promise<boolean> => ipcRenderer.invoke('config:set', patch)
   },
   apiKeys: {
-    list: (): Promise<MaskedApiKey[]> => ipcRenderer.invoke('apiKeys:list'),
-    add: (plain: string): Promise<MaskedApiKey | null> => ipcRenderer.invoke('apiKeys:add', plain),
-    setActive: (id: string): Promise<boolean> => ipcRenderer.invoke('apiKeys:setActive', id),
-    delete: (id: string): Promise<boolean> => ipcRenderer.invoke('apiKeys:delete', id)
+    list: (): Promise<MaskedApiKey[]> => ipcRenderer.invoke('secrets:list', 'deepseek'),
+    add: (plain: string): Promise<MaskedApiKey | null> =>
+      ipcRenderer.invoke('secrets:add', 'deepseek', plain),
+    setActive: (id: string): Promise<boolean> =>
+      ipcRenderer.invoke('secrets:setActive', 'deepseek', id),
+    delete: (id: string): Promise<boolean> =>
+      ipcRenderer.invoke('secrets:delete', 'deepseek', id)
   },
-  chat: {
-    send: (req: ChatSendRequest): Promise<boolean> => ipcRenderer.invoke('chat:send', req),
-    onStream: (cb: (e: StreamEvent) => void): (() => void) => {
-      const listener = (_e: unknown, data: StreamEvent): void => cb(data)
-      ipcRenderer.on('chat:stream', listener)
-      return () => ipcRenderer.removeListener('chat:stream', listener)
-    }
+  secrets: {
+    list: (provider: SecretProvider): Promise<MaskedApiKey[]> =>
+      ipcRenderer.invoke('secrets:list', provider),
+    add: (provider: SecretProvider, secret: string): Promise<MaskedApiKey | null> =>
+      ipcRenderer.invoke('secrets:add', provider, secret),
+    delete: (provider: SecretProvider, id: string): Promise<boolean> =>
+      ipcRenderer.invoke('secrets:delete', provider, id),
+    setActive: (provider: SecretProvider, id: string): Promise<boolean> =>
+      ipcRenderer.invoke('secrets:setActive', provider, id)
   },
   db: {
     createConversation: (title?: string): Promise<ConvRow> =>
       ipcRenderer.invoke('db:createConversation', title),
     listConversations: (): Promise<ConvRow[]> => ipcRenderer.invoke('db:listConversations'),
-    getMessages: (convId: string): Promise<MsgRow[]> =>
-      ipcRenderer.invoke('db:getMessages', convId),
-    addMessage: (convId: string, input: AddMessageInput): Promise<MsgRow> =>
-      ipcRenderer.invoke('db:addMessage', convId, input),
+    getMessages: (conversationId: string): Promise<MsgRow[]> =>
+      ipcRenderer.invoke('db:getMessages', conversationId),
     renameConversation: (id: string, title: string): Promise<boolean> =>
       ipcRenderer.invoke('db:renameConversation', id, title),
     deleteConversation: (id: string): Promise<boolean> =>
       ipcRenderer.invoke('db:deleteConversation', id)
+  },
+  workspace: {
+    choose: (conversationId: string): Promise<ConversationWorkspace | null> =>
+      ipcRenderer.invoke('workspace:choose', conversationId),
+    get: (conversationId: string): Promise<ConversationWorkspace | null> =>
+      ipcRenderer.invoke('workspace:get', conversationId),
+    clear: (conversationId: string): Promise<boolean> =>
+      ipcRenderer.invoke('workspace:clear', conversationId)
+  },
+  runs: {
+    start: (request: StartRunRequest): Promise<AgentRunRow> =>
+      ipcRenderer.invoke('runs:start', request),
+    cancel: (runId: string): Promise<boolean> => ipcRenderer.invoke('runs:cancel', runId),
+    resume: (runId: string): Promise<boolean> => ipcRenderer.invoke('runs:resume', runId),
+    resolveApproval: (resolution: {
+      runId: string
+      approvalId: string
+      decision: ApprovalDecision
+    }): Promise<boolean> => ipcRenderer.invoke('runs:resolveApproval', resolution),
+    get: (runId: string): Promise<AgentRunRow | null> => ipcRenderer.invoke('runs:get', runId),
+    list: (conversationId: string): Promise<AgentRunRow[]> =>
+      ipcRenderer.invoke('runs:list', conversationId),
+    activeAgent: (): Promise<AgentRunRow | null> => ipcRenderer.invoke('runs:activeAgent'),
+    events: (runId: string): Promise<AgentEventRecord[]> =>
+      ipcRenderer.invoke('runs:events', runId),
+    onEvent: (callback: (event: RunEventEnvelope) => void): (() => void) => {
+      const listener = (_event: unknown, data: RunEventEnvelope): void => callback(data)
+      ipcRenderer.on('runs:event', listener)
+      return () => ipcRenderer.removeListener('runs:event', listener)
+    }
   },
   memory: {
     get: (): Promise<MemoryView> => ipcRenderer.invoke('memory:get'),

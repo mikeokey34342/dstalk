@@ -6,19 +6,26 @@ directories:
 files:
   - out/**/*
   - package.json
-# sql.js 的 wasm 需脱离 asar 落盘，确保运行时可读
+asar: true
 asarUnpack:
-  - node_modules/sql.js/dist/**
+  - node_modules/better-sqlite3/build/Release/**
+npmRebuild: true
+electronFuses:
+  resetAdHocDarwinSignature: false
+  runAsNode: false
+  enableCookieEncryption: true
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
 win:
   target:
     - nsis
     - zip
-  artifactName: ${productName}-${version}-${os}-${arch}.${ext}
-  # 不做代码签名 / asar 完整性嵌入：避免 winCodeSign 解压 macOS 软链所需的特权（需开发者模式/管理员）。
-  # 代价：失去 asar 防篡改校验。如需启用，请在 Windows 开启"开发者模式"后移除此项。
+  artifactName: ${productName}-${version}-unsigned-${os}-${arch}.${ext}
   signAndEditExecutable: false
 nsis:
-  oneClick: false
-  allowToChangeInstallationDirectory: true
+  oneClick: true
+  runAfterFinish: false
   perMachine: false
-  artifactName: ${productName}-${version}-setup.${ext}
+  artifactName: ${productName}-${version}-unsigned-setup.${ext}

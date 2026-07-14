@@ -1,0 +1,8 @@
+{
+  "model": "deepseek-v4-pro",
+  "thinking": false,
+  "reasoningEffort": "max",
+  "theme": "dark",
+  "language": "zh-CN",
+  "apiKeyEnc": "bGVnYWN5LWRlZXBzZWVrLWtleQ=="
+}

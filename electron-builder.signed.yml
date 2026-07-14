@@ -1,0 +1,9 @@
+extends: ./electron-builder.yml
+win:
+  target:
+    - nsis
+    - zip
+  artifactName: ${productName}-${version}-${os}-${arch}.${ext}
+  signAndEditExecutable: true
+nsis:
+  artifactName: ${productName}-${version}-setup.${ext}

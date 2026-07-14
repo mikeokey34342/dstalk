@@ -110,6 +110,117 @@ const enUS: Dict = {
   loadMemory: 'Loading…'
 }
 
+Object.assign(zhCN, {
+  chatMode: '聊天',
+  agentMode: 'Agent',
+  chooseWorkspace: '选择工作区',
+  agentRun: 'Agent 运行',
+  chatRun: '聊天请求',
+  currentPlan: '当前计划',
+  approvalRequired: '需要你的授权',
+  allowOnce: '允许一次',
+  allowRun: '本次任务允许相同操作',
+  allowFileForRun: '本次任务允许修改此文件',
+  deny: '拒绝',
+  stopRun: '停止',
+  continueRun: '继续',
+  tavilyKeyLabel: 'Tavily API 密钥（网页搜索）',
+  tavilyKeyPlaceholder: '粘贴 Tavily API Key',
+  tavilyKeyHint: '密钥使用系统密钥环加密，只传给 Core；未配置时仅 web_search 不可用。',
+  'runStatus.queued': '排队中',
+  'runStatus.running': '运行中',
+  'runStatus.awaiting_approval': '等待授权',
+  'runStatus.awaiting_user': '等待继续',
+  'runStatus.cancelling': '正在停止',
+  'runStatus.completed': '已完成',
+  'runStatus.failed': '失败',
+  'runStatus.cancelled': '已取消',
+  'runStatus.interrupted': '已中断',
+  'toolStatus.requested': '已请求',
+  'toolStatus.awaiting_approval': '等待授权',
+  'toolStatus.running': '执行中',
+  'toolStatus.completed': '已完成',
+  'toolStatus.failed': '失败',
+  'risk.write': '文件修改',
+  'risk.process': '进程执行',
+  'risk.shell': 'PowerShell（每次授权）',
+  'error.AGENT_RUN_ALREADY_ACTIVE': '已有一个未结束的 Agent，请先继续或结束该任务。',
+  'error.WORKSPACE_REQUIRED': '请先为当前对话选择工作区。',
+  'error.NO_API_KEY': '未配置 DeepSeek API Key。',
+  'error.APPROVAL_REQUIRES_RESUME': 'Core 已重启，旧授权已失效；请点击继续以重新检查并申请授权。',
+  'error.CORE_RESTARTED': 'Core 已重启，此运行已安全中断。',
+  'error.REQUEST_CANCELLED': '运行已由用户取消。',
+  'error.FIRST_BYTE_TIMEOUT': '模型首字节等待超时。',
+  'error.STREAM_IDLE_TIMEOUT': '模型流长时间无数据，已超时。',
+  'error.MODEL_REQUEST_TIMEOUT': '模型请求超过总时限。',
+  'error.MODEL_TURN_TIMEOUT': '模型回合超过总时限。',
+  'error.WEB_SEARCH_TIMEOUT': '网页搜索请求超时。',
+  'error.MISSING_PROVIDER_KEY': '未配置 Tavily API Key，网页搜索暂不可用。',
+  'error.TOOL_DENIED': '工具调用已被拒绝。',
+  'error.HASH_MISMATCH': '文件已被其他操作修改，请重新读取后再修改。',
+  'error.FILE_CHANGED_SINCE_READ': '文件已被其他操作修改，请重新读取后再修改。',
+  'error.AGENT_HARD_TURN_LIMIT': 'Agent 已达到 100 回合硬上限。',
+  'error.TOO_MANY_TOOL_CALLS': '模型单回合请求的工具数量超过上限。',
+  'error.PROCESS_TIMEOUT': '进程执行超时。',
+  'error.FETCH_TIMEOUT': '网页请求超时。'
+})
+
+Object.assign(enUS, {
+  chatMode: 'Chat',
+  agentMode: 'Agent',
+  chooseWorkspace: 'Choose workspace',
+  agentRun: 'Agent run',
+  chatRun: 'Chat request',
+  currentPlan: 'Current plan',
+  approvalRequired: 'Your approval is required',
+  allowOnce: 'Allow once',
+  allowRun: 'Allow identical call for this run',
+  allowFileForRun: 'Allow this file for this run',
+  deny: 'Deny',
+  stopRun: 'Stop',
+  continueRun: 'Continue',
+  tavilyKeyLabel: 'Tavily API key (web search)',
+  tavilyKeyPlaceholder: 'Paste Tavily API Key',
+  tavilyKeyHint:
+    'Encrypted by the system keyring and sent only to Core. Without it, only web_search is unavailable.',
+  'runStatus.queued': 'Queued',
+  'runStatus.running': 'Running',
+  'runStatus.awaiting_approval': 'Awaiting approval',
+  'runStatus.awaiting_user': 'Awaiting continuation',
+  'runStatus.cancelling': 'Stopping',
+  'runStatus.completed': 'Completed',
+  'runStatus.failed': 'Failed',
+  'runStatus.cancelled': 'Cancelled',
+  'runStatus.interrupted': 'Interrupted',
+  'toolStatus.requested': 'Requested',
+  'toolStatus.awaiting_approval': 'Awaiting approval',
+  'toolStatus.running': 'Running',
+  'toolStatus.completed': 'Completed',
+  'toolStatus.failed': 'Failed',
+  'risk.write': 'File change',
+  'risk.process': 'Process execution',
+  'risk.shell': 'PowerShell (approval every time)',
+  'error.AGENT_RUN_ALREADY_ACTIVE': 'Another Agent is unfinished. Continue or finish it first.',
+  'error.WORKSPACE_REQUIRED': 'Choose a workspace for this conversation first.',
+  'error.NO_API_KEY': 'No DeepSeek API key is configured.',
+  'error.APPROVAL_REQUIRES_RESUME': 'Core restarted and the old approval expired. Continue to re-check and request approval again.',
+  'error.CORE_RESTARTED': 'Core restarted and this run was safely interrupted.',
+  'error.REQUEST_CANCELLED': 'The run was cancelled by the user.',
+  'error.FIRST_BYTE_TIMEOUT': 'Timed out waiting for the model\'s first byte.',
+  'error.STREAM_IDLE_TIMEOUT': 'The model stream was idle for too long.',
+  'error.MODEL_REQUEST_TIMEOUT': 'The model request exceeded its total time limit.',
+  'error.MODEL_TURN_TIMEOUT': 'The model turn exceeded its total time limit.',
+  'error.WEB_SEARCH_TIMEOUT': 'The web search request timed out.',
+  'error.MISSING_PROVIDER_KEY': 'No Tavily API key is configured; web search is unavailable.',
+  'error.TOOL_DENIED': 'The tool call was denied.',
+  'error.HASH_MISMATCH': 'The file changed since it was read. Read it again before editing.',
+  'error.FILE_CHANGED_SINCE_READ': 'The file changed since it was read. Read it again before editing.',
+  'error.AGENT_HARD_TURN_LIMIT': 'The Agent reached the 100-turn hard limit.',
+  'error.TOO_MANY_TOOL_CALLS': 'The model requested too many tools in one turn.',
+  'error.PROCESS_TIMEOUT': 'The process timed out.',
+  'error.FETCH_TIMEOUT': 'The web request timed out.'
+})
+
 const DICTS: Record<Language, Dict> = { 'zh-CN': zhCN, 'en-US': enUS }
 
 interface LangCtx {
@@ -153,6 +264,13 @@ export function useLang(): LangCtx {
 
 export function useT(): (key: string, vars?: Record<string, string | number>) => string {
   return useLang().t
+}
+
+export function formatError(code: string, t: LangCtx['t']): string {
+  const stableCode = code.split(':', 1)[0]
+  const key = `error.${stableCode}`
+  const translated = t(key)
+  return translated === key ? code : translated
 }
 
 /** 相对时间格式化。 */

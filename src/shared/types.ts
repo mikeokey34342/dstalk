@@ -4,6 +4,92 @@ export type Model = 'deepseek-v4-pro' | 'deepseek-v4-flash'
 export type ReasoningEffort = 'high' | 'max'
 export type Theme = 'auto' | 'light' | 'dark'
 export type Language = 'zh-CN' | 'en-US'
+export type RunMode = 'chat' | 'agent'
+export type RunStatus =
+  | 'queued'
+  | 'running'
+  | 'awaiting_approval'
+  | 'awaiting_user'
+  | 'cancelling'
+  | 'completed'
+  | 'failed'
+  | 'cancelled'
+  | 'interrupted'
+export type ApprovalDecision = 'allow_once' | 'allow_run' | 'deny'
+export type SecretProvider = 'deepseek' | 'tavily'
+
+export interface StartRunRequest {
+  conversationId: string
+  mode: RunMode
+  text: string
+  model?: Model
+  thinking?: boolean
+  reasoningEffort?: ReasoningEffort
+}
+
+export interface AgentRunRow {
+  id: string
+  conversation_id: string
+  user_message_id: string
+  assistant_message_id: string | null
+  mode: RunMode
+  status: RunStatus
+  model: Model
+  thinking: number
+  reasoning_effort: ReasoningEffort
+  turn_count: number
+  last_event_seq: number
+  error_code: string | null
+  created_at: number
+  updated_at: number
+}
+
+export interface AgentEventRecord {
+  id: string
+  run_id: string
+  seq: number
+  type: string
+  payload_json: string
+  created_at: number
+}
+
+export interface ConversationWorkspace {
+  conversation_id: string
+  root_path: string
+  canonical_path: string
+  selected_at: number
+}
+
+export type RunEvent =
+  | { type: 'run.started'; mode: RunMode }
+  | { type: 'model.reasoning.delta'; content: string }
+  | { type: 'model.content.delta'; content: string }
+  | { type: 'plan.updated'; steps: Array<{ text: string; status: string }> }
+  | { type: 'tool.requested'; toolCallId: string; name: string; arguments: string }
+  | {
+      type: 'approval.required'
+      approvalId: string
+      toolCallId?: string
+      name?: string
+      risk?: 'write' | 'process' | 'shell'
+      summary: string
+      details?: string
+      preview?: string
+    }
+  | { type: 'tool.started'; toolCallId: string; name: string }
+  | { type: 'tool.output.delta'; toolCallId: string; content: string }
+  | { type: 'tool.completed'; toolCallId: string; name: string; output: string }
+  | { type: 'tool.failed'; toolCallId: string; name: string; error: string }
+  | { type: 'run.status'; status: RunStatus; errorCode?: string | null }
+
+export interface RunEventEnvelope {
+  runId: string
+  conversationId: string
+  requestId?: string
+  seq: number
+  at: number
+  event: RunEvent
+}
 
 export interface ChatMessage {
   role: 'system' | 'user' | 'assistant'
@@ -44,6 +130,7 @@ export interface ConfigPublic {
   theme: Theme
   language: Language
   hasApiKey: boolean
+  hasTavilyKey: boolean
 }
 
 /** 对话行。 */

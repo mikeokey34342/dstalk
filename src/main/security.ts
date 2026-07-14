@@ -32,3 +32,8 @@ export function parseExternalUrl(url: string): string | null {
   }
   return null
 }
+
+/** 渲染页面不需要任何 Electron 网页权限，统一默认拒绝。 */
+export function isPermissionAllowed(_permission: string): boolean {
+  return false
+}

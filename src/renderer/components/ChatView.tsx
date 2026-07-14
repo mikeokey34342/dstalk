@@ -2,15 +2,33 @@ import { useEffect, useRef, useState } from 'react'
 import { useT } from '../i18n'
 import type { Msg } from '../types'
 import MessageBubble from './MessageBubble'
+import RunPanel from './RunPanel'
+import type { ApprovalDecision } from '../../shared/types'
+import type { RunView } from '../types'
 
 interface Props {
   messages: Msg[]
   streaming: boolean
   hasApiKey: boolean
   onOpenSettings: () => void
+  run: RunView | null
+  globalAgent: RunView | null
+  onCancelRun: (runId: string) => void
+  onResumeRun: (runId: string) => void
+  onApproval: (runId: string, decision: ApprovalDecision) => void
 }
 
-export default function ChatView({ messages, streaming, hasApiKey, onOpenSettings }: Props) {
+export default function ChatView({
+  messages,
+  streaming,
+  hasApiKey,
+  onOpenSettings,
+  run,
+  globalAgent,
+  onCancelRun,
+  onResumeRun,
+  onApproval
+}: Props) {
   const t = useT()
   const scrollRef = useRef<HTMLElement>(null)
   const endRef = useRef<HTMLDivElement>(null)
@@ -19,7 +37,7 @@ export default function ChatView({ messages, streaming, hasApiKey, onOpenSetting
   // 仅在用户处于底部时自动滚动；用户上滑后不被牵引下拉
   useEffect(() => {
     if (pinned) endRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [messages, streaming, pinned])
+  }, [messages, streaming, run?.lastSeq, globalAgent?.lastSeq, pinned])
 
   const onScroll = (): void => {
     const el = scrollRef.current
@@ -33,7 +51,7 @@ export default function ChatView({ messages, streaming, hasApiKey, onOpenSetting
     setPinned(true)
   }
 
-  if (messages.length === 0) {
+  if (messages.length === 0 && !run && !globalAgent) {
     return (
       <main className="chat-empty">
         <h1>Dstalk</h1>
@@ -54,6 +72,19 @@ export default function ChatView({ messages, streaming, hasApiKey, onOpenSetting
         {messages.map((m) => (
           <MessageBubble key={m.id} msg={m} />
         ))}
+        {[globalAgent, run]
+          .filter((item, index, all): item is RunView =>
+            Boolean(item && all.findIndex((candidate) => candidate?.id === item.id) === index)
+          )
+          .map((item) => (
+            <RunPanel
+              key={item.id}
+              run={item}
+              onCancel={onCancelRun}
+              onResume={onResumeRun}
+              onApproval={onApproval}
+            />
+          ))}
         <div ref={endRef} />
       </div>
       {!pinned ? (

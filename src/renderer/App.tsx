@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useChat } from './hooks/useChat'
-import { useT } from './i18n'
+import { formatError, useT } from './i18n'
 import type { Theme } from '../shared/types'
 import ChatView from './components/ChatView'
 import MessageInput from './components/MessageInput'
@@ -64,7 +64,7 @@ function App() {
             void chat.newConversation()
             setHistoryOpen(false)
           }}
-          disabled={chat.streaming}
+          disabled={false}
         >
           {t('newChat')}
         </button>
@@ -81,16 +81,34 @@ function App() {
         streaming={chat.streaming}
         hasApiKey={chat.hasApiKey}
         onOpenSettings={() => setSettingsOpen(true)}
+        run={chat.currentRun}
+        globalAgent={chat.globallyActive ?? null}
+        onCancelRun={(runId) => void chat.cancel(runId)}
+        onResumeRun={(runId) => void chat.resume(runId)}
+        onApproval={(runId, decision) => void chat.resolveApproval(runId, decision)}
       />
 
       <MessageInput
         onSend={handleSend}
-        disabled={chat.streaming}
+        disabled={
+          chat.starting ||
+          chat.streaming ||
+          Boolean(chat.mode === 'agent' && chat.globallyActive)
+        }
         model={chat.model}
         thinking={chat.thinking}
         onModelChange={chat.setModel}
         onToggleThinking={chat.setThinking}
+        mode={chat.mode}
+        onModeChange={chat.setMode}
+        workspace={chat.workspace}
+        onChooseWorkspace={() => void chat.chooseWorkspace()}
       />
+      {chat.startError ? (
+        <div className="run-start-error" role="alert">
+          {formatError(chat.startError, t)}
+        </div>
+      ) : null}
 
       {settingsOpen ? (
         <SettingsModal
